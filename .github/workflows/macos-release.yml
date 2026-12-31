@@ -1,6 +1,17 @@
 name: macOS Release
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      MACOS_CERT_P12:
+        required: true
+      MACOS_CERT_PASSWORD:
+        required: true
 
 permissions:
   contents: write
@@ -11,7 +22,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
@@ -41,6 +52,8 @@ jobs:
           sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain identity.pem
           security find-identity -v -p codesigning "$keychain" | grep 'Komga Reader Local Code Signing'
       - name: Build and verify
+        env:
+          EXPECTED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           flutter build macos --release -t lib/main.dart
@@ -54,9 +67,19 @@ jobs:
           lipo -archs "$app/Contents/MacOS/Komga Reader"
           plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist"
           version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+          [[ -z "$EXPECTED_TAG" || "$EXPECTED_TAG" == "v$version" ]]
           echo "TAG=v$version" >> "$GITHUB_ENV"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/KomgaReader-v$version-macOS.zip"
+      - uses: actions/upload-artifact@v7
+        if: inputs.tag != ''
+        with:
+          name: macos
+          path: ${{ runner.temp }}/KomgaReader-${{ inputs.tag }}-macOS.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - name: Attach to existing release
+        if: inputs.tag == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

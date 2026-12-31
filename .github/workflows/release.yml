@@ -1,0 +1,194 @@
+name: Public Release
+run-name: ${{ inputs.publish && 'Publish' || 'Build' }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 三端校验通过后创建新版本（默认只构建）
+        type: boolean
+        default: false
+      commit:
+        description: 同步脚本指定的公开版提交
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.repository == 'originalMemory/komga-reader' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.commit }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          [[ -z "$EXPECTED" || "$EXPECTED" == "$GITHUB_SHA" ]] || { echo '公开版提交已变化'; exit 1; }
+          version=$(awk '/^version:/{print $2}' pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]] || { echo '需要 version: x.y.z+N'; exit 1; }
+          tag="v${version%+*}"
+          code="${version##*+}"
+          if [[ "$PUBLISH" == true ]]; then
+            latest=$(gh release view --json tagName --jq .tagName)
+            previous=$(gh api "repos/$GITHUB_REPOSITORY/contents/pubspec.yaml?ref=$latest" -H 'Accept: application/vnd.github.raw+json' | awk '/^version:/{print $2}')
+            [[ "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -1)" == "$tag" && "$tag" != "$latest" && "$code" -gt "${previous##*+}" ]] || { echo '请同时递增版本号和构建号'; exit 1; }
+            tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+            if grep -Fxq "refs/tags/$tag" <<< "$tags"; then echo "标签已存在 $tag"; exit 1; fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      CODE: ${{ needs.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Check public source
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Build universal and ARM64 APKs
+        run: |
+          mkdir packages
+          flutter build apk --release --no-pub -t lib/main.dart
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/universal.apk"
+          # 保持两种包的 versionCode 一致，换包时可以正常升级。
+          flutter build apk --release --no-pub -t lib/main.dart --split-per-abi --target-platform android-arm64 -Pforce-version-code-ignoring-abi=true
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$RUNNER_TEMP/arm64.apk"
+      - name: Sign and verify both APKs
+        env:
+          P12: ${{ secrets.ANDROID_CERT_P12 }}
+          PASSWORD: ${{ secrets.ANDROID_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/reader.p12"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$P12" | base64 --decode > "$key"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for abi in universal arm64; do
+            apk="packages/KomgaReader-$TAG-Android-$abi.apk"
+            "$tools" sign --ks "$key" --ks-key-alias komga-reader --ks-pass env:PASSWORD --v4-signing-enabled false --out "$apk" "$RUNNER_TEMP/$abi.apk"
+            "$tools" verify --print-certs "$apk" | grep -F 'certificate SHA-256 digest: 502eec2f8a6b60a28b8aeca44a71d21358c4f2ec1a1e749804a523fcd79bf1d6'
+            meta=$(dirname "$tools")/aapt
+            "$meta" dump badging "$apk" | grep -F "package: name='com.xuanniao.komgareader' versionCode='$CODE' versionName='${TAG#v}'"
+            unzip -l "$apk" | grep 'lib/.*/libflutter.so'
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: packages/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  windows:
+    needs: version
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+      - name: Build and package Windows
+        shell: pwsh
+        run: |
+          flutter build windows --release -t lib/main.dart
+          if ($LASTEXITCODE) { throw 'Windows build failed' }
+          $dir = 'build/windows/x64/runner/Release'
+          foreach ($file in 'komga.exe','data/app.so','flutter_windows.dll','data/flutter_assets/pubspec.yaml') {
+            if (!(Test-Path -LiteralPath "$dir/$file")) { throw "Missing $file" }
+          }
+          if (Test-Path "$dir/komga.exe.WebView2") { throw 'Unexpected browser profile' }
+          [IO.Compression.ZipFile]::CreateFromDirectory($dir, "KomgaReader-$env:TAG-Windows-x64.zip")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: KomgaReader-*-Windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  macos:
+    needs: version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/macos-release.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+    secrets:
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+
+  release:
+    needs: [version, android, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: packages
+      - name: Check release files
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          files=(KomgaReader-"$TAG"-{Android-arm64.apk,Android-universal.apk,Windows-x64.zip,macOS.zip})
+          for f in "${files[@]}"; do unzip -tq "$f"; done
+          sha256sum "${files[@]}" | tee SHA256SUMS.txt
+          du -h "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish release
+        if: inputs.publish
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Komga 阅读 $TAG" \
+            --notes "## 下载与安装
+
+          - **Android** 大多数手机选 arm64，其他架构或不确定时选 universal。两者均为正式签名。
+          - **Windows x64** 完整解压 ZIP 后运行 komga.exe，保留同目录 DLL 和 data 文件夹。
+          - **macOS** 解压 ZIP，将应用拖入应用程序。固定自签名，未经 Apple 公证。请参阅 [macOS 安装与首次打开](https://github.com/$GITHUB_REPOSITORY#macos-安装与首次打开)。
+
+          [图文使用指南](https://github.com/$GITHUB_REPOSITORY#readme) · SHA256SUMS.txt 包含四个安装包的校验值。" \
+            "KomgaReader-$TAG-Android-arm64.apk" "KomgaReader-$TAG-Android-universal.apk" \
+            "KomgaReader-$TAG-Windows-x64.zip" "KomgaReader-$TAG-macOS.zip" SHA256SUMS.txt
