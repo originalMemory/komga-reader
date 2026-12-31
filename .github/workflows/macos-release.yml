@@ -47,8 +47,8 @@ jobs:
           cd build/macos/Build/Products/Release
           app='Komga Reader.app'
           codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -d --extract-certificates "$RUNNER_TEMP/signer" "$app"
-          echo "5e592fee16548accd2f30e85d70a025e5497a77873f7f7af89a66173cb9f3078  $RUNNER_TEMP/signer0" | shasum -a 256 -c -
+          codesign -d --extract-certificates "$app"
+          echo "5e592fee16548accd2f30e85d70a025e5497a77873f7f7af89a66173cb9f3078  codesign0" | shasum -a 256 -c -
           codesign -d --entitlements - "$app" > "$RUNNER_TEMP/entitlements.plist"
           /usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$RUNNER_TEMP/entitlements.plist" | grep true
           lipo -archs "$app/Contents/MacOS/Komga Reader"
