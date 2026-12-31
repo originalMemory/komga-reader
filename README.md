@@ -4,6 +4,8 @@
 
 **[下载最新版本](https://github.com/originalMemory/komga-reader/releases/latest)**　·　[macOS 安装与首次打开](#macos-安装与首次打开)　·　[Windows 本地阅读](#windows-本地阅读)
 
+Android 下载页若提供两种 APK，大多数手机选体积较小的 **arm64**。不确定设备架构，或使用 32 位 ARM、x86_64 设备时，选 **universal** 通用包。
+
 ![Android 上的继续阅读、EPUB 文字提取排版和漫画翻页界面](docs/screenshots/android-reading.webp)
 
 > 图中使用虚构的「岛屿书房」书库、示例图书和阅读记录。手机截图来自 Android 模拟器，使用四时主题。桌面截图来自 Windows，使用山水主题。点击图片可查看大图。
