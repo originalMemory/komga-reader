@@ -1,0 +1,158 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -36,5 +36,4 @@
+   COMMAND ${NUGET} install Microsoft.Web.WebView2 -Version ${WEBVIEW_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
+   COMMAND ${NUGET} install nlohmann.json -Version ${NLOHMANN_JSON_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
+-  DEPENDS ${NUGET}
+ )
+
+@@ -293,4 +292,5 @@
+   target_compile_features(${TARGET} PUBLIC cxx_std_17)
+-  target_compile_options(${TARGET} PRIVATE /W4 /wd"4100")
++  # The plugin and WebView2 SDK intentionally shadow members in local scopes.
++  target_compile_options(${TARGET} PRIVATE /W4 /utf-8 /wd"4100" /wd4458)
+   target_compile_options(${TARGET} PRIVATE /EHsc)
+   target_compile_options(${TARGET} PRIVATE /bigobj)
+--- a/types/web_resource_response.cpp
++++ b/types/web_resource_response.cpp
+@@ -52,5 +52,5 @@
+       webViewEnvironment->CreateWebResourceResponse(
+         postDataStream.get(),
+-        statusCode.value_or(200), // Default to 200 if statusCode is not set
++        static_cast<int>(statusCode.value_or(200)), // WebView2 takes a 32-bit HTTP status code.
+         reasonPhrase.has_value() ? utf8_to_wide(reasonPhrase.value()).c_str() : L"OK", // Default to "OK" if reasonPhrase is not set
+         nullptr,
+--- a/custom_platform_view/custom_platform_view.h
++++ b/custom_platform_view/custom_platform_view.h
+@@ -44,4 +44,5 @@
+     flutter::TextureRegistrar* texture_registrar_;
+     int64_t texture_id_;
++    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> pending_frame_;
+
+     void HandleMethodCall(
+--- a/custom_platform_view/custom_platform_view.cc
++++ b/custom_platform_view/custom_platform_view.cc
+@@ -148,5 +148,10 @@
+     texture_id_ = texture_registrar->RegisterTexture(flutter_texture_.get());
+     texture_bridge_->SetOnFrameAvailable(
+-      [this]() { texture_registrar_->MarkTextureFrameAvailable(texture_id_); });
++      [this]() {
++        texture_registrar_->MarkTextureFrameAvailable(texture_id_);
++        if (auto pending = std::move(pending_frame_)) {
++          pending->Success(flutter::EncodableValue(texture_bridge_->FrameTag()));
++        }
++      });
+     // texture_bridge_->SetOnSurfaceSizeChanged([this](Size size) {
+     //  view->SetSurfaceSize(size.width, size.height);
+@@ -201,5 +206,10 @@
+     debugLog("dealloc CustomPlatformView");
+     event_sink_ = nullptr;
+-    texture_registrar_->UnregisterTexture(texture_id_, nullptr);
++    // The raster thread may still call the bridge until unregister completes.
++    texture_bridge_->Stop();
++    if (pending_frame_) pending_frame_->Success();
++    auto texture = std::shared_ptr<flutter::TextureVariant>(std::move(flutter_texture_));
++    auto bridge = std::shared_ptr<TextureBridge>(std::move(texture_bridge_));
++    texture_registrar_->UnregisterTexture(texture_id_, [texture, bridge]() {});
+   }
+
+@@ -234,4 +244,10 @@
+     const auto& method_name = method_call.method_name();
+
++    if (method_name == "awaitWebFrame") {
++      if (pending_frame_) pending_frame_->Success();
++      pending_frame_ = std::move(result);
++      return;
++    }
++
+     // setCursorPos: [double x, double y]
+     if (method_name.compare(kMethodSetCursorPos) == 0) {
+--- a/in_app_webview/in_app_webview_manager.cpp
++++ b/in_app_webview/in_app_webview_manager.cpp
+@@ -121,10 +121,17 @@
+     auto windowId = get_optional_fl_map_value<int64_t>(*arguments, "windowId");
+
++    const auto viewId = get_fl_map_value<int64_t>(settingsMap, "flutterViewId", 0);
++    const auto view = plugin->registrar->GetViewById(viewId);
++    if (!view) {
++      result_->Error("view_missing", "Flutter view is no longer available");
++      return;
++    }
++    const HWND flutterHwnd = view->GetNativeWindow();
+     RECT bounds;
+-    GetClientRect(plugin->registrar->GetView()->GetNativeWindow(), &bounds);
++    GetClientRect(flutterHwnd, &bounds);
+
+     auto hwnd = CreateWindowEx(0, windowClass_.lpszClassName, L"", 0, 0,
+       0, bounds.right - bounds.left, bounds.bottom - bounds.top,
+-      plugin->registrar->GetView()->GetNativeWindow(),
++      flutterHwnd,
+       nullptr,
+       windowClass_.hInstance, nullptr);
+@@ -167,4 +174,5 @@
+           auto inAppWebView = std::make_unique<InAppWebView>(plugin, params, hwnd, std::move(webViewEnv), std::move(webViewController), std::move(webViewCompositionController));
+
++          inAppWebView->flutterViewHwnd = flutterHwnd;
+           std::optional<std::shared_ptr<URLRequest>> urlRequest = urlRequestMap.has_value() ? std::make_shared<URLRequest>(urlRequestMap.value()) : std::optional<std::shared_ptr<URLRequest>>{};
+           if (urlRequest.has_value()) {
+--- a/in_app_webview/in_app_webview.h
++++ b/in_app_webview/in_app_webview.h
+@@ -102,4 +102,5 @@
+
+     const FlutterInappwebviewWindowsPlugin* plugin;
++    HWND flutterViewHwnd = nullptr;
+     std::variant<std::string, int64_t> id;
+     wil::com_ptr<ICoreWebView2Environment> webViewEnv;
+--- a/in_app_webview/in_app_webview.cpp
++++ b/in_app_webview/in_app_webview.cpp
+@@ -3636,4 +3636,4 @@
+
+       RECT flutterWindowRect;
+-      HWND flutterWindowHWnd = plugin->registrar->GetView()->GetNativeWindow();
++      HWND flutterWindowHWnd = flutterViewHwnd ? flutterViewHwnd : plugin->registrar->GetView()->GetNativeWindow();
+       GetWindowRect(flutterWindowHWnd, &flutterWindowRect);
+--- a/custom_platform_view/texture_bridge.h
++++ b/custom_platform_view/texture_bridge.h
+@@ -31,4 +31,5 @@
+     bool Start();
+     void Stop();
++    int FrameTag();
+
+     void SetOnFrameAvailable(FrameAvailableCallback callback)
+@@ -56,4 +57,5 @@
+     std::atomic<bool> needs_update_ = false;
+     winrt::com_ptr<ID3D11Texture2D> last_frame_;
++    winrt::com_ptr<ID3D11Texture2D> tag_pixel_;
+     std::optional<std::chrono::high_resolution_clock::time_point>
+       last_frame_timestamp_;
+--- a/custom_platform_view/texture_bridge.cc
++++ b/custom_platform_view/texture_bridge.cc
+@@ -149,4 +149,28 @@
+   }
+
++  // Called from frame_available_ under mutex_. Only read one BGRA pixel in the page gutter.
++  int TextureBridge::FrameTag()
++  {
++    if (!last_frame_) return -1;
++    D3D11_TEXTURE2D_DESC desc;
++    last_frame_->GetDesc(&desc);
++    const UINT x = desc.Width / 2;
++    if (!tag_pixel_) {
++      desc.Width = desc.Height = 1;
++      desc.Usage = D3D11_USAGE_STAGING;
++      desc.BindFlags = desc.MiscFlags = 0;
++      desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
++      if (FAILED(graphics_context_->d3d_device()->CreateTexture2D(&desc, nullptr, tag_pixel_.put()))) return -1;
++    }
++    auto context = graphics_context_->d3d_device_context();
++    D3D11_BOX pixel = { x, 0, 0, x + 1, 1, 1 };
++    context->CopySubresourceRegion(tag_pixel_.get(), 0, 0, 0, 0, last_frame_.get(), 0, &pixel);
++    D3D11_MAPPED_SUBRESOURCE data;
++    if (FAILED(context->Map(tag_pixel_.get(), 0, D3D11_MAP_READ, 0, &data))) return -1;
++    const int tag = static_cast<const uint8_t*>(data.pData)[3];
++    context->Unmap(tag_pixel_.get(), 0);
++    return tag;
++  }
++
+   bool TextureBridge::ShouldDropFrame()
+   {

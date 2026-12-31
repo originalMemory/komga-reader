@@ -1,0 +1,89 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_custom_calendar/widget/week_view.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_custom_calendar/flutter_custom_calendar.dart';
+import 'package:flutter_custom_calendar/utils/LogUtil.dart';
+
+class WeekViewPager extends StatefulWidget {
+  final double itemSize;
+  const WeekViewPager({Key? key, required this.itemSize}) : super(key: key);
+
+  @override
+  _WeekViewPagerState createState() => _WeekViewPagerState();
+}
+
+class _WeekViewPagerState extends State<WeekViewPager> with AutomaticKeepAliveClientMixin {
+  int? lastMonth; //保存上一个月份，不然不知道月份发生了变化
+  late CalendarProvider calendarProvider;
+
+  @override
+  void initState() {
+    super.initState();
+    LogUtil.log(tag: this.runtimeType, message: "WeekViewPager initState");
+
+    calendarProvider = Provider.of<CalendarProvider>(context, listen: false);
+
+    lastMonth = calendarProvider.lastClickDateModel!.month;
+  }
+
+  @override
+  void dispose() {
+    LogUtil.log(tag: this.runtimeType, message: "WeekViewPager dispose");
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    LogUtil.log(tag: this.runtimeType, message: "WeekViewPager build");
+
+    //    获取到当前的CalendarProvider对象,设置listen为false，不需要刷新
+    CalendarProvider calendarProvider = Provider.of<CalendarProvider>(context, listen: false);
+    CalendarConfiguration configuration = calendarProvider.configuration;
+    return Container(
+      height: widget.itemSize,
+      child: PageView.builder(
+        onPageChanged: (position) {
+          if (calendarProvider.expandStatus.value == true) {
+            return;
+          }
+
+          LogUtil.log(tag: this.runtimeType, message: "WeekViewPager PageView onPageChanged,position:$position");
+          DateModel firstDayOfWeek = configuration.weekList[position];
+          int currentMonth = firstDayOfWeek.month;
+//          周视图的变化
+          configuration.weekChangeListeners.forEach((listener) {
+            listener(firstDayOfWeek.year, firstDayOfWeek.month);
+          });
+          if (lastMonth != currentMonth) {
+            LogUtil.log(
+                tag: this.runtimeType, message: "WeekViewPager PageView monthChange:currentMonth:$currentMonth");
+            configuration.monthChangeListeners.forEach((listener) {
+              listener(firstDayOfWeek.year, firstDayOfWeek.month);
+            });
+            lastMonth = currentMonth;
+            if (calendarProvider.lastClickDateModel == null ||
+                calendarProvider.lastClickDateModel!.month != currentMonth) {
+              DateModel temp = new DateModel(firstDayOfWeek.year, firstDayOfWeek.month, firstDayOfWeek.day + 14);
+              calendarProvider.lastClickDateModel = temp;
+            }
+          }
+        },
+        controller: calendarProvider.configuration.weekController,
+        itemBuilder: (context, index) {
+          DateModel dateModel = configuration.weekList[index];
+          return new WeekView(
+            year: dateModel.year,
+            month: dateModel.month,
+            firstDayOfWeek: dateModel,
+            configuration: calendarProvider.configuration,
+          );
+        },
+        itemCount: configuration.weekList.length,
+      ),
+    );
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+}

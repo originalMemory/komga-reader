@@ -1,0 +1,177 @@
+html {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  /* 透明以便透出 Flutter EpubBgView；勿用 white，否则整页底会变白 */
+  background-color: transparent;
+  font-variation-settings: "opsz" 32;
+  /* 网页独立维护颜色，书内样式可覆盖这些默认值。 */
+  --reader-ink: #1e3334;
+  --reader-accent: 25, 102, 94;
+  --reader-glossary: #814410;
+}
+html[data-theme="plain"] {
+  --reader-ink: #1c2424;
+  --reader-accent: 18, 97, 92;
+  --reader-glossary: #405e67;
+}
+html[data-theme="lantern"] {
+  --reader-ink: #24382e;
+  --reader-accent: 38, 83, 66;
+  --reader-glossary: #953e2b;
+}
+html[data-theme="seasons"] {
+  --reader-ink: #302e24;
+  --reader-accent: 49, 102, 87;
+  --reader-glossary: #993f30;
+}
+html[data-theme="folio"] {
+  --reader-ink: #412c21;
+  --reader-accent: 133, 54, 34;
+  --reader-glossary: #23574b;
+}
+html[data-theme="tide"] {
+  --reader-ink: #18344f;
+  --reader-accent: 21, 85, 138;
+  --reader-glossary: #985031;
+}
+html[data-theme="orrery"] {
+  --reader-ink: #302440;
+  --reader-accent: 90, 67, 127;
+  --reader-glossary: #805720;
+}
+html[data-theme="petal"] {
+  --reader-ink: #4a2934;
+  --reader-accent: 150, 62, 91;
+  --reader-glossary: #994056;
+}
+/* 夜间使用深色底稿，整页反色后得到浅色文字。 */
+html.dark {
+  filter: invert(1) hue-rotate(0.5turn);
+  --reader-ink: #0e1a19;
+  --reader-accent: 12, 79, 63;
+  --reader-glossary: #663700;
+}
+html.dark[data-theme="plain"] {
+  --reader-ink: #11110f;
+  --reader-accent: 0, 59, 45;
+  --reader-glossary: #263f44;
+}
+html.dark[data-theme="lantern"] {
+  --reader-ink: #16201b;
+  --reader-accent: 108, 63, 14;
+  --reader-glossary: #8a4128;
+}
+html.dark[data-theme="seasons"] {
+  --reader-ink: #132124;
+  --reader-accent: 37, 87, 61;
+  --reader-glossary: #90492e;
+}
+html.dark[data-theme="folio"] {
+  --reader-ink: #251810;
+  --reader-accent: 117, 54, 13;
+  --reader-glossary: #225749;
+}
+html.dark[data-theme="tide"] {
+  --reader-ink: #0e1d2c;
+  --reader-accent: 14, 74, 116;
+  --reader-glossary: #764222;
+}
+html.dark[data-theme="orrery"] {
+  --reader-ink: #1f172c;
+  --reader-accent: 77, 53, 123;
+  --reader-glossary: #553100;
+}
+html.dark[data-theme="petal"] {
+  --reader-ink: #26131b;
+  --reader-accent: 115, 36, 57;
+  --reader-glossary: #69311c;
+}
+
+/* 章节可以设置字体和装饰，视口尺寸与分页留白由阅读器决定。 */
+#app + body.page {
+  position: absolute !important;
+  top: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  overflow: visible !important;
+  /* iOS 18 仅设 column-count: 1 时会向下溢出，指定栏宽才能横向分页。 */
+  column-width: 100vw;
+  column-gap: 0;
+  column-fill: auto;
+}
+.page img, .page image, .page svg { max-width: 100%; max-height: 100%; }
+.page :is(img, image):not(a[href] *) { cursor: zoom-in; }
+.page audio:not([hidden]), .page video:not([hidden]) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  break-inside: avoid;
+  border-radius: 12px;
+}
+.page video { aspect-ratio: 16 / 9; max-height: 60vh; object-fit: contain; background: black; }
+html.dark img, html.dark image, html.dark video, html.dark audio { filter: invert(1) hue-rotate(.5turn); }
+
+/* 低优先级默认配色，书内样式表和行内样式可覆盖。 */
+:where(body.page) { color: var(--reader-ink); }
+:where(a:link, a:visited) { color: rgb(var(--reader-accent)); }
+:where(a[epub\:type~="glossref"], a[role="doc-glossref"]) {
+  color: var(--reader-glossary);
+  text-decoration: underline dotted;
+  text-underline-offset: .16em;
+}
+:where([epub\:type~="glossary"], [role="doc-glossary"]) :where(dt, dd strong, dd b, summary) {
+  color: rgb(var(--reader-accent));
+}
+:where([epub\:type~="glossary"], [role="doc-glossary"]) :where(dd) {
+  border-bottom: 1px solid rgba(var(--reader-accent), .25);
+}
+:where([epub\:type~="glossary"], [role="doc-glossary"]) :where(summary) {
+  background-color: rgba(var(--reader-accent), .10);
+}
+
+* {
+  word-wrap: break-word !important;
+}
+
+html.book { font-size: 20px; }
+html.book #app + body.page {
+  --gutter: max(18px, 5.2vw);
+  box-sizing: border-box;
+  padding-inline: var(--gutter) !important;
+  column-gap: calc(2 * var(--gutter));
+}
+html.book #app + body.page[data-reader-spread] {
+  padding-inline: 0 !important;
+  columns: 2;
+  column-gap: var(--gap);
+}
+
+:is([epub\:type~="glossary"], [role="doc-glossary"], [epub\:type~="titlepage"]) :is(h1, figure, dt) {
+  text-align: center;
+  text-indent: 0;
+  margin: .45em 0;
+}
+:is([epub\:type~="glossary"], [role="doc-glossary"], [epub\:type~="titlepage"]) img {
+  max-height: 39vh !important;
+  max-width: 100%;
+  border-radius: 12px;
+}
+:is([epub\:type~="glossary"], [role="doc-glossary"]) {
+  & img { max-height: 31vh !important; }
+  & dt { break-after: avoid; font-weight: 700; font-size: 1.28em; }
+  & dt + dt { margin-top: -.35em; font-size: .9em; font-weight: 500; letter-spacing: .1em; }
+  & dd { margin: 0 0 1.4em; padding: 0 0 .8em; }
+  & dd p { text-indent: 0; margin: .36em 0; }
+  & summary { border-radius: .5em; padding: .38em .65em; font-weight: 600; }
+  & details { font-size: .94em; }
+  & details p { margin: .45em 0; }
+}
+
+.page details > summary { display: block !important; list-style: none !important; cursor: auto !important; }
+.page details > summary::-webkit-details-marker { display: none; }
+
+::highlight(reader-search) { background-color: #efb45088; }

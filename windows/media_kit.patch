@@ -1,0 +1,12 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -90,3 +90,3 @@
+   add_custom_command(
+-    TARGET "${PROJECT_NAME}_LIBMPV_EXTRACT"
++    TARGET "${PROJECT_NAME}_LIBMPV_EXTRACT" POST_BUILD
+     COMMAND "${CMAKE_COMMAND}" -E tar xzf "\"${LIBMPV_ARCHIVE}\""
+@@ -126,3 +126,3 @@
+   add_custom_command(
+-    TARGET "${PROJECT_NAME}_ANGLE_EXTRACT"
++    TARGET "${PROJECT_NAME}_ANGLE_EXTRACT" POST_BUILD
+     COMMAND "${CMAKE_COMMAND}" -E tar xzf "\"${ANGLE_ARCHIVE}\""
