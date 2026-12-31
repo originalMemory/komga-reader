@@ -79,13 +79,13 @@ Android 开发调试使用 `flutter run`。项目未配置发行签名，分发 
 
 macOS 使用 Xcode 构建。调试可运行 `flutter run -d macos`。Release 使用固定的本地签名证书，
 自行分发时请在 Runner 的 Release 配置中选择自己的签名身份。GitHub 提供的 macOS 包未经 Apple 公证。
-登录 Cookie 使用 CryptoKit AES-GCM 加密，保存在应用沙盒的 Application Support/KomgaReader/Login/reader 下。
-密钥与密文同目录，请勿共享整个目录。
 
 EPUB 网页阅读器的构建产物已包含在 `assets/index.html`。修改 [epub-renderer](epub-renderer)
 后，在该目录依次运行 `npm ci` 和 `npm run build`，再重新构建应用。
 
-## 第三方组件
+## 许可证
+
+Komga 阅读公开版采用 [MIT 许可证](https://github.com/originalMemory/komga-reader/blob/main/LICENSE)。以下第三方组件保留各自的许可证。
 
 - [EPUB Renderer](epub-renderer/LICENSE)
 - [dart-epubz](plugins/dart-epubz/LICENSE)
