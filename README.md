@@ -7,6 +7,18 @@
 - 在足迹页查看阅读日历、摘录和年度报告，在设置页备份或恢复本地阅读数据。
 - 桌面端可以直接打开本地 EPUB、CBZ 和 ZIP 文件。
 
+## macOS 安装与首次打开
+
+支持 macOS 12 及以上的 Apple 芯片和 Intel Mac。发行包使用自签名证书，未经 Apple 公证，首次打开时系统可能提示无法验证开发者。通常无需打开终端或运行 `sudo`。
+
+1. 从 [GitHub Releases](https://github.com/originalMemory/komga-reader/releases) 下载 macOS ZIP，核对同名 `.sha256` 文件中的校验值。
+2. 解压后将 `Komga Reader.app` 拖到“应用程序”，双击打开。
+3. 如果系统提示无法验证开发者或无法检查 App 是否包含恶意软件，请先关闭提示。确认来源可信、校验值一致后，在以下位置找到 Komga Reader，点“仍要打开”，再按提示确认。
+   - macOS 13 及以上：系统设置 → 隐私与安全性 → 安全性。
+   - macOS 12：系统偏好设置 → 安全性与隐私 → 通用。
+
+“仍要打开”通常只在尝试打开后的一小时内出现。如果系统提示应用已损坏或会损坏电脑，请停止安装并重新核对下载来源。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
+
 ## 开发
 
 使用 [.fvmrc](.fvmrc) 指定的 Flutter SDK，在项目根目录运行以下命令。
