@@ -24,6 +24,34 @@ class MainFlutterWindow: NSWindow, FlutterAppLifecycleDelegate {
     override func awakeFromNib() {
         let flutterViewController = FlutterViewController()
         self.contentViewController = flutterViewController
+        let login = FlutterMethodChannel(name: "komga/login", binaryMessenger: flutterViewController.engine.binaryMessenger)
+        login.setMethodCallHandler { call, result in
+            guard let args = call.arguments as? [String: Any], let folder = args["folder"] as? String,
+                  !folder.isEmpty, folder.allSatisfy({ $0.isLetter }) else {
+                return result(FlutterMethodNotImplemented)
+            }
+            do {
+                let support = try FileManager.default.url(
+                    for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+                )
+                let files = try LoginFiles(directory: support.appendingPathComponent("KomgaReader/Login/\(folder)"))
+                switch call.method {
+                case "read":
+                    result(try files.read())
+                case "set":
+                    guard let name = args["key"] as? String else { return result(FlutterMethodNotImplemented) }
+                    try files.set(name, value: args["value"] as? String)
+                    result(nil)
+                case "clear":
+                    try files.clear()
+                    result(nil)
+                default:
+                    result(FlutterMethodNotImplemented)
+                }
+            } catch {
+                result(FlutterError(code: "login_files", message: "无法读写本机加密登录信息", details: nil))
+            }
+        }
         flutterViewController.registrar(forPlugin: "LocalEpub").addApplicationDelegate(self)
         epubChannel = FlutterMethodChannel(
             name: "komga/epub",

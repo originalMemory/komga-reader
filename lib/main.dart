@@ -44,6 +44,7 @@ Future<void> main(List<String> args) async {
     await initAppDataDirectory('reader');
     await Hive.initFlutter(appDataDirectory.path);
     await GlobalConstant.instance.setup();
+    if (Platform.isMacOS) await GlobalConstant.instance.restoreMacLogin('reader');
   } catch (error, stackTrace) {
     if (kDebugMode) debugPrint('应用数据初始化失败: $error\n$stackTrace');
     // 初始化失败也要绘制首帧，否则 Windows 窗口会一直隐藏。

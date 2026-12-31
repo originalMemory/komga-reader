@@ -181,7 +181,7 @@ class KomgaThumbView extends StatelessWidget {
   static Map<String, String> get _headers {
     final headers = <String, String>{};
     // 获取 remember-me cookie
-    final rememberMeCookieStr = GlobalConstant.instance.commonBox.get('rememberMeCookie') as String?;
+    final rememberMeCookieStr = GlobalConstant.instance.rememberMeCookie;
     if (rememberMeCookieStr != null && rememberMeCookieStr.isNotEmpty) {
       headers['Cookie'] = rememberMeCookieStr;
     }

@@ -26,6 +26,11 @@ Windows 需要 Visual Studio 的 C++ 桌面开发工作负载和 Git。运行
 Android 开发调试使用 `flutter run`。项目未配置发行签名，分发 APK 前需要自行配置
 [Android 应用签名](https://developer.android.com/studio/publish/app-signing)。
 
+macOS 使用 Xcode 构建。调试可运行 `flutter run -d macos`。Release 使用固定的本地签名证书，
+自行分发时请在 Runner 的 Release 配置中选择自己的签名身份。GitHub 提供的 macOS 包未经 Apple 公证。
+登录 Cookie 使用 CryptoKit AES-GCM 加密，保存在应用沙盒的 Application Support/KomgaReader/Login/reader 下。
+密钥与密文同目录，请勿共享整个目录。
+
 EPUB 网页阅读器的构建产物已包含在 `assets/index.html`。修改 [epub-renderer](epub-renderer)
 后，在该目录依次运行 `npm ci` 和 `npm run build`，再重新构建应用。
 

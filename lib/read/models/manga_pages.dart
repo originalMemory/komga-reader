@@ -53,7 +53,7 @@ class MangaPages {
 
   factory MangaPages.online(String id, List<BookPageInfo> pages) {
     final prefs = GlobalConstant.instance;
-    final cookie = prefs.commonBox.get('rememberMeCookie') as String?;
+    final cookie = prefs.rememberMeCookie;
     final base = '${prefs.baseUrl}/api/v1/books/$id/pages';
     // 明确请求图片，避免 Komga 把 PDF 原始单页交给图片解码器。
     final headers = {'Accept': 'image/*', if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie};

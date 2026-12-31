@@ -8,7 +8,6 @@ import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 class DioClient {
   static Dio? _dio;
   static CookieJar? _cookieJar;
-  static const rememberMeCookieKey = 'rememberMeCookie';
 
   static String normalizeUrl(String baseUrl) {
     String normalizedUrl = baseUrl.trim();
@@ -36,7 +35,7 @@ class DioClient {
 
     var dio = Dio(options);
     _cookieJar ??= CookieJar();
-    final rememberMeCookieStr = GlobalConstant.instance.commonBox.get(rememberMeCookieKey) ?? '';
+    final rememberMeCookieStr = GlobalConstant.instance.rememberMeCookie ?? '';
     final separator = rememberMeCookieStr.indexOf('=');
     if (separator > 0) {
       final cookie = Cookie(rememberMeCookieStr.substring(0, separator), rememberMeCookieStr.substring(separator + 1));
@@ -56,14 +55,6 @@ class DioClient {
   static void updateCookie(CookieJar? cookieJar) {
     _cookieJar = cookieJar;
     _dio = null;
-  }
-
-  static void updateRememberMeCookie(String? rememberMeCookieStr) {
-    if (rememberMeCookieStr == null) {
-      GlobalConstant.instance.commonBox.delete(rememberMeCookieKey);
-    } else {
-      GlobalConstant.instance.commonBox.put(rememberMeCookieKey, rememberMeCookieStr);
-    }
   }
 
   static Future<T> get<T>(

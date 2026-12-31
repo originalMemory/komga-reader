@@ -48,22 +48,14 @@ class LoginService {
 
         final loginInfo = KomgaLoginInfo(baseUrl: normalizedUrl, username: username);
 
+        final cookie = rememberMe
+            ? response.headers['set-cookie']?.map((s) => s.split(';').first).where((s) => s.startsWith('komga-remember-me=')).firstOrNull
+            : null;
+        await GlobalConstant.instance.saveCookie(cookie);
         GlobalConstant.instance.komgaUser = user;
         GlobalConstant.instance.loginInfo = loginInfo;
         DioClient.updateCookie(jar);
 
-        if (rememberMe) {
-          final setCookieHeaders = response.headers['set-cookie'];
-          if (setCookieHeaders != null) {
-            for (final setCookieHeader in setCookieHeaders) {
-              final cookieStr = setCookieHeader.split(';').first;
-              if (cookieStr.startsWith('komga-remember-me=')) {
-                DioClient.updateRememberMeCookie(cookieStr);
-                break;
-              }
-            }
-          }
-        }
         await DriftDB.reset();
         unawaited(KomgaProgressReporter.flushPending());
         EventUtil.fire(const KomgaLoginEvent());
@@ -101,12 +93,12 @@ class LoginService {
       await FileUtils.clearLibraryFiles();
       await ReaderFonts.clearCopies();
       BookAgent.instance.clearCache();
-      await global.commonBox.clear();
+      await global.clearPreferences();
     } else {
+      await global.saveCookie(null);
       global.komgaUser = null;
       global.loginInfo = null;
       await global.commonBox.delete(GlobalConstant.homeRecommendationsKey);
-      DioClient.updateRememberMeCookie(null);
     }
     DioClient.updateCookie(null);
     await DriftDB.reset();

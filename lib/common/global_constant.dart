@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 import 'package:komga_reader/common/ui/book_theme.dart';
 import 'package:komga_reader/common/platform_value.dart';
@@ -95,6 +96,49 @@ class GlobalConstant {
 
   Future<void> setup() async {
     commonBox = await Hive.openBox('preferences');
+  }
+
+  static const _login = MethodChannel('komga/login');
+  static const _cookie = 'rememberMeCookie';
+  Map<String, String>? _sessions;
+  late String _folder;
+
+  // 在启动网络请求前恢复凭据。迁移成功后压缩 Hive，清除旧记录。
+  Future<void> restoreMacLogin(String folder) async {
+    _folder = folder;
+    _sessions = (await _login.invokeMapMethod<String, String>('read', {'folder': folder}))!;
+    final legacy = [
+      if (commonBox.containsKey(_cookie)) _cookie,
+    ];
+    if (legacy.isEmpty) return;
+    for (final key in legacy) {
+      if (!_sessions!.containsKey(key)) await saveSession(key, commonBox.get(key) as String);
+    }
+    await commonBox.deleteAll(legacy);
+    await commonBox.compact();
+  }
+
+  String? session(String key) => _sessions == null ? commonBox.get(key) as String? : _sessions![key];
+  String? get rememberMeCookie => session(_cookie);
+  Future<void> saveCookie(String? value) => saveSession(_cookie, value);
+
+  Future<void> saveSession(String key, String? value) async {
+    final sessions = _sessions;
+    if (sessions == null) return value == null ? commonBox.delete(key) : commonBox.put(key, value);
+    await _login.invokeMethod<void>('set', {'folder': _folder, 'key': key, 'value': value});
+    if (value == null) {
+      sessions.remove(key);
+    } else {
+      sessions[key] = value;
+    }
+  }
+
+  Future<void> clearPreferences() async {
+    if (_sessions != null) {
+      await _login.invokeMethod<void>('clear', {'folder': _folder});
+      _sessions!.clear();
+    }
+    await commonBox.clear();
   }
 
   // Hive 从磁盘读出的 Map 不保留泛型参数。
